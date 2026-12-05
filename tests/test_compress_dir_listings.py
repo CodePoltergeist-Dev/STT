@@ -30,7 +30,7 @@ class TestCompressDirListing:
         assert "file10.txt" in output
         assert "file41.txt" in output
         assert "file50.txt" in output
-        assert "... 30 lines omitted ..." in output
+        assert "30 lines omitted" in output and "txt: 30" in output
 
     def test_keeps_error_lines(self):
         """Lines containing 'error' (case-insensitive) are always kept."""
@@ -93,7 +93,7 @@ class TestCompressDirListing:
         assert compress_dir_listing(input_text, threshold=20) == input_text
         # Lower threshold with smaller keep - should compress (14 lines, keep 5+5, omit 4)
         output = compress_dir_listing(input_text, threshold=10, keep=5)
-        assert "... 4 lines omitted ..." in output
+        assert "4 lines omitted" in output
 
     def test_keep_count_configurable(self):
         """Number of lines to keep at start/end is configurable."""
@@ -116,7 +116,7 @@ class TestCompressDirListing:
         output = compress_dir_listing(input_text)
         assert "dir\\file1.txt" in output
         assert "dir\\file50.txt" in output
-        assert "... 30 lines omitted ..." in output
+        assert "30 lines omitted" in output and "txt: 30" in output
 
     def test_mixed_content_with_errors(self):
         """Mixed normal files and error lines - errors preserved, rest compressed."""
@@ -133,4 +133,45 @@ class TestCompressDirListing:
         assert "ERROR: compilation failed" in output
         assert "FAILED: test_something" in output
         assert "src/main.py" in output
-        assert "... 36 lines omitted ..." in output
+        assert "36 lines omitted" in output and "txt: 36" in output
+
+    def test_summary_shows_extension_breakdown(self):
+        """Summary shows count by file extension."""
+        files = (
+            [f"file{i}.py" for i in range(1, 11)]
+            + [f"file{i}.txt" for i in range(1, 16)]
+            + [f"file{i}.md" for i in range(1, 6)]
+        )
+        input_text = "\n".join(files)
+        output = compress_dir_listing(input_text, threshold=20, keep=5)
+        # First 5 (py 1-5) and last 5 (md 1-5) kept. Omitted: py 6-10 (5) + txt 1-15 (15) = 20
+        assert "py: 5" in output
+        assert "txt: 15" in output
+        assert "20 lines omitted" in output
+
+    def test_summary_handles_files_without_extension(self):
+        """Files without extension show as 'no-ext' in summary."""
+        files = ["README" for _ in range(5)] + [f"file{i}.txt" for i in range(1, 11)]
+        input_text = "\n".join(files)
+        output = compress_dir_listing(input_text, threshold=10, keep=3)
+        # First 3 (README x3) and last 3 (txt 8,9,10) kept. Omitted: README x2 + txt 1-7 (7) = 9
+        assert "no-ext: 2" in output
+        assert "txt: 7" in output
+        assert "9 lines omitted" in output
+
+    def test_summary_with_multiple_omitted_blocks(self):
+        """Multiple omitted blocks each get their own summary."""
+        lines = (
+            [f"file{i}.txt" for i in range(1, 11)]
+            + ["ERROR: something failed"]
+            + [f"file{i}.py" for i in range(1, 11)]
+            + ["FAILED: test failed"]
+            + [f"file{i}.md" for i in range(1, 11)]
+        )
+        input_text = "\n".join(lines)
+        output = compress_dir_listing(input_text, threshold=20, keep=3)
+        # 32 lines total. keep=3 -> first 3, last 3. Important: ERROR, FAILED.
+        # Omitted: txt 4-10 (7), py 1-10 (10), md 1-7 (7)
+        assert "txt: 7" in output
+        assert "py: 10" in output
+        assert "md: 7" in output
