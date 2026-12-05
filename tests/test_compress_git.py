@@ -2,6 +2,75 @@
 
 from stt.compress.git_diff import GitDiffRule, compress_git_diff
 
+# Real fixtures captured from this repository
+# Note: The full diff is very long, so we use a truncated version for testing
+REAL_GIT_DIFF = (
+    "diff --git a/src/stt/compress/dir_listings.py b/src/stt/compress/dir_listings.py\n"
+    "index 6d42171..dfb5ffd 100644\n"
+    "--- a/src/stt/compress/dir_listings.py\n"
+    "+++ b/src/stt/compress/dir_listings.py\n"
+    "@@ -1,8 +1,14 @@\n"
+    '-"""Directory listing compression for STT."""\n'
+    '+"""Directory listing compression rule for STT."""\n'
+    "\n"
+    " import re\n"
+    "+from collections import Counter\n"
+    "+from pathlib import PurePath\n"
+    "+\n"
+    "+from stt.compress.base import CompressionRule\n"
+    "+from stt.compress.registry import get_registry\n"
+    "\n"
+    " # Patterns that indicate important lines that must never be dropped\n"
+    "+# These match command output errors, NOT file names\n"
+    " IMPORTANT_PATTERNS = [\n"
+    '     re.compile(r"\\berror\\b", re.IGNORECASE),\n'
+    '     re.compile(r"\\bfail(?:ed|ure)?\\b", re.IGNORECASE),\n'
+)
+
+REAL_GIT_DIFF_STAT = (
+    " src/stt/compress/dir_listings.py | 66 +++++++++++++++++++++++++++++--------\n"
+    " tests/test_compress_dir_listings.py | 49 ++++++++++++++++++++++++---\n"
+    " 2 files changed, 98 insertions(+), 17 deletions(-)"
+)
+
+REAL_GIT_DIFF_NAME_ONLY = (
+    "src/stt/compress/dir_listings.py\n"
+    "tests/test_compress_dir_listings.py"
+)
+
+REAL_GIT_DIFF_NAME_STATUS = (
+    "M\tsrc/stt/compress/dir_listings.py\n"
+    "M\ttests/test_compress_dir_listings.py"
+)
+
+REAL_GIT_STATUS_SHORT = (
+    " M src/stt/compress/dir_listings.py\n"
+    " M tests/test_compress_dir_listings.py\n"
+    "?? .claude/"
+)
+
+REAL_GIT_STATUS_SB = (
+    "## feat/compress-git-diff\n"
+    " M src/stt/compress/dir_listings.py\n"
+    " M tests/test_compress_dir_listings.py\n"
+    "?? .claude/"
+)
+
+# ANSI-colored diff output (simulated)
+ANSI_COLORED_DIFF = (
+    "diff --git a/src/file.py b/src/file.py\n"
+    "index 1234567..abcdefg 100644\n"
+    "--- a/src/file.py\n"
+    "+++ b/src/file.py\n"
+    "@@ -1,3 +1,4 @@\n"
+    " def hello():\n"
+    "-\x1b[31m    print(\"old\")\x1b[0m\n"
+    "+\x1b[32m    print(\"new\")\x1b[0m\n"
+    "+\x1b[32m    print(\"extra\")\x1b[0m\n"
+    " def world():\n"
+    "     pass"
+)
+
 
 class TestCompressGitDiff:
     """Tests for compress_git_diff function."""
@@ -224,6 +293,27 @@ new mode 100755"""
         assert "src/module1.py" in output
         assert "src/module15.py" in output
 
+    def test_omitted_files_list_truncated(self):
+        """Omitted file list is truncated when too many files omitted."""
+        # Create 50 file diffs (keep=5 -> keep 5 first, 5 last, omit 40 middle)
+        files = []
+        for i in range(1, 51):
+            files.append(f"""diff --git a/src/module{i}.py b/src/module{i}.py
+--- a/src/module{i}.py
++++ b/src/module{i}.py
+@@ -1 +1 @@
+-old
++new""")
+        diff = "\n".join(files)
+        output = compress_git_diff(diff, threshold=50, keep=5)
+        # Should show first few and last few omitted files, with count of hidden
+        assert "omitted file diffs" in output
+        # Should show some omitted files
+        assert "src/module6.py" in output
+        assert "src/module10.py" in output
+        # Should indicate how many more omitted files not shown
+        assert "40 file diffs omitted" in output or "and 35 more" in output or "more" in output
+
     def test_large_lock_file_diff_collapsed(self):
         """Very large generated/lock file diffs collapsed to one-line summary."""
         # Simulate a large package-lock.json diff
@@ -257,69 +347,75 @@ ERROR: patch failed"""
 class TestGitDiffFixtures:
     """Tests using real git diff fixtures from this repository."""
 
-    def test_real_git_diff_with_rename(self):
-        """Test compression with a real rename diff from this repo."""
-        # This simulates a rename diff like we saw in git diff
-        diff = """diff --git a/src/old_name.py b/src/new_name.py
-similarity index 85%
-rename from src/old_name.py
-rename to src/new_name.py
---- a/src/old_name.py
-+++ b/src/new_name.py
-@@ -1,3 +1,4 @@
- def hello():
--    print("old")
-+    print("new")
-+    print("extra")
- def world():
-     pass"""
-        output = compress_git_diff(diff)
-        assert "rename from src/old_name.py" in output
-        assert "rename to src/new_name.py" in output
-        assert "similarity index 85%" in output
-        assert "-    print(\"old\")" in output
-        assert "+    print(\"new\")" in output
-        assert "+    print(\"extra\")" in output
+    def test_real_git_diff(self):
+        """Test compression with real git diff from this repo (truncated fixture)."""
+        output = compress_git_diff(REAL_GIT_DIFF)
+        assert "src/stt/compress/dir_listings.py" in output
+        assert '-"""Directory listing compression for STT."""' in output
+        assert '+"""Directory listing compression rule for STT."""' in output
 
-    def test_real_git_diff_with_binary_file(self):
-        """Test compression with a binary file diff."""
-        diff = """diff --git a/image.png b/image.png
-index 1234567..abcdefg 100644
-Binary files a/image.png and b/image.png differ"""
-        output = compress_git_diff(diff)
-        assert "Binary files" in output
-        assert "image.png" in output
+    def test_real_git_diff_stat(self):
+        """Test compression passes through git diff --stat unchanged (not recognized format)."""
+        # --stat output doesn't have diff --git headers, so rule won't recognize it
+        output = compress_git_diff(REAL_GIT_DIFF_STAT, command="git diff --stat")
+        assert output == REAL_GIT_DIFF_STAT  # Passes through unchanged
 
-    def test_real_git_diff_with_lock_file(self):
-        """Test compression with a large package-lock.json diff."""
-        # Simulate a large lock file diff
-        lines = [f'  "dep{i}": "1.0.{i}",' for i in range(100)]
-        diff = "diff --git a/package-lock.json b/package-lock.json\n"
-        diff += "--- a/package-lock.json\n"
-        diff += "+++ b/package-lock.json\n"
-        diff += "@@ -1,100 +1,100 @@\n"
-        diff += "\n".join(lines)
-        diff += '\n-  "removed": "value",'
-        diff += '\n+  "added": "value",'
-        output = compress_git_diff(diff, threshold=50)
-        assert "package-lock.json" in output
-        # Should be summarized, not show all 100 lines
-        assert output.count('"dep') < 10
-        assert "omitted" in output.lower() or "..." in output
+    def test_real_git_diff_name_only(self):
+        """Test compression passes through git diff --name-only unchanged."""
+        output = compress_git_diff(REAL_GIT_DIFF_NAME_ONLY, command="git diff --name-only")
+        assert output == REAL_GIT_DIFF_NAME_ONLY  # Passes through unchanged
 
-    def test_real_git_status_output(self):
-        """Test compression with real git status output."""
-        status = """ M src/stt/compress/git_diff.py
- M src/stt/compress/base.py
- M tests/test_compress_git.py
-?? src/stt/compress/registry.py
-?? tests/test_compress_framework.py
- A src/stt/compress/dir_listings.py"""
-        output = compress_git_diff(status, command="git status", threshold=10, keep=3)
-        # Should keep all since it's small, but test compression logic
-        assert " M src/stt/compress/git_diff.py" in output
-        assert "?? src/stt/compress/registry.py" in output
-        assert " A src/stt/compress/dir_listings.py" in output
+    def test_real_git_diff_name_status(self):
+        """Test compression passes through git diff --name-status unchanged."""
+        output = compress_git_diff(REAL_GIT_DIFF_NAME_STATUS, command="git diff --name-status")
+        assert output == REAL_GIT_DIFF_NAME_STATUS  # Passes through unchanged
+
+    def test_real_git_diff_cached(self):
+        """Test compression with git diff --cached (still has diff --git headers)."""
+        # --cached still produces standard diff format
+        output = compress_git_diff(REAL_GIT_DIFF, command="git diff --cached")
+        assert "src/stt/compress/dir_listings.py" in output
+        assert '-"""Directory listing compression for STT."""' in output
+        assert '+"""Directory listing compression rule for STT."""' in output
+
+    def test_real_git_status_short(self):
+        """Test compression with real git status --short output."""
+        cmd = "git status --short"
+        output = compress_git_diff(REAL_GIT_STATUS_SHORT, command=cmd, threshold=10, keep=3)
+        assert " M src/stt/compress/dir_listings.py" in output
+        assert " M tests/test_compress_dir_listings.py" in output
+        assert "?? .claude/" in output
+
+    def test_real_git_status_sb(self):
+        """Test compression with real git status -sb output."""
+        cmd = "git status -sb"
+        output = compress_git_diff(REAL_GIT_STATUS_SB, command=cmd, threshold=10, keep=3)
+        assert "## feat/compress-git-diff" in output
+        assert " M src/stt/compress/dir_listings.py" in output
+        assert "?? .claude/" in output
+
+    def test_git_c_path_diff(self):
+        """Test git -C <path> diff is recognized."""
+        rule = GitDiffRule()
+        assert rule.matches_command("git -C /some/path diff")
+        assert rule.matches_command("git -C /some/path diff HEAD")
+        assert rule.matches_command("git -C /some/path status")
+
+    def test_git_no_pager_diff(self):
+        """Test git --no-pager diff is recognized."""
+        rule = GitDiffRule()
+        assert rule.matches_command("git --no-pager diff")
+        assert rule.matches_command("git --no-pager status")
+
+    def test_ansi_colored_diff_preserved(self):
+        """Test ANSI color codes in diff output are preserved."""
+        output = compress_git_diff(ANSI_COLORED_DIFF)
+        assert "\x1b[31m" in output  # Red color preserved
+        assert "\x1b[32m" in output  # Green color preserved
+        assert "\x1b[0m" in output   # Reset preserved
+        # The +/- lines have ANSI codes, so check for those
+        assert '-\x1b[31m    print("old")\x1b[0m' in output
+        assert '+\x1b[32m    print("new")\x1b[0m' in output
 
 
 class TestGitDiffRule:

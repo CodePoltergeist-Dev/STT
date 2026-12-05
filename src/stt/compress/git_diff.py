@@ -47,6 +47,20 @@ LOCK_FILE_PATTERNS = [
     re.compile(r"^build/", re.IGNORECASE),
 ]
 
+# Formats that are NOT standard diff format - pass through unchanged
+UNRECOGNIZED_DIFF_FORMATS = frozenset({
+    "--stat",
+    "--name-only",
+    "--name-status",
+    "--shortstat",
+    "--numstat",
+    "--dirstat",
+    "--summary",
+})
+
+# Max omitted files to list in summary before truncating
+MAX_OMITTED_FILES_TO_LIST = 10
+
 
 def _is_lock_file(filepath: str) -> bool:
     """Check if a file path matches known lock/generated file patterns."""
@@ -58,8 +72,19 @@ def _is_keep_line(line: str) -> bool:
     # Check error/failure patterns first (from dir_listings)
     if is_important_line(line):
         return True
-    # Check git-specific patterns
+    # Check git-specific patterns (works with ANSI codes since they're at start of line)
     return any(pattern.match(line) for pattern in GIT_DIFF_KEEP_PATTERNS)
+
+
+def _has_diff_git_header(text: str) -> bool:
+    """Check if text contains standard git diff headers (diff --git)."""
+    return "diff --git " in text
+
+
+def _looks_like_unrecognized_diff_format(command: str) -> bool:
+    """Check if command uses a diff format we don't parse."""
+    # Check for unrecognized flags in command
+    return any(flag in command for flag in UNRECOGNIZED_DIFF_FORMATS)
 
 
 def _parse_git_diff_files(diff_text: str) -> list[dict]:
@@ -194,15 +219,26 @@ def _build_omitted_summary(omitted_lines: list[str]) -> str:
 
 
 def _build_omitted_files_summary(omitted_files: list[dict]) -> str:
-    """Build a summary for omitted file diffs, listing each file with +/- counts."""
+    """Build a summary for omitted file diffs, listing each file with +/- counts.
+
+    Truncates to MAX_OMITTED_FILES_TO_LIST entries, with count of remaining.
+    """
     if not omitted_files:
         return ""
+    total_omitted = len(omitted_files)
+    to_show = min(total_omitted, MAX_OMITTED_FILES_TO_LIST)
+
     parts = []
-    for f in omitted_files:
+    for f in omitted_files[:to_show]:
         filepath = f.get("filepath", "unknown")
         plus = f.get("plus_count", 0)
         minus = f.get("minus_count", 0)
         parts.append(f"  {filepath} (+{plus}/-{minus})")
+
+    if total_omitted > to_show:
+        remaining = total_omitted - to_show
+        parts.append(f"  ... and {remaining} more file diffs omitted ...")
+
     return "\n".join(["... omitted file diffs ..."] + parts + ["..."])
 
 
@@ -230,7 +266,10 @@ def compress_git_diff(
     - Long unchanged context in large diffs
     - Very large lock/generated file diffs to one-line summary
     - Many file diffs: keeps first/last N file diffs, summarizes middle
-      with every omitted file name and its +/- counts
+      with every omitted file name and its +/- counts (truncated if >10)
+
+    Unrecognized formats (--stat, --name-only, --name-status, etc.) pass through
+    unchanged.
 
     Args:
         text: The git diff or git status output to compress.
@@ -243,6 +282,10 @@ def compress_git_diff(
     """
     if not text:
         return ""
+
+    # Pass through unrecognized diff formats unchanged
+    if _looks_like_unrecognized_diff_format(command):
+        return text
 
     # For git status, treat each line as a "file"
     if "status" in command.lower():
@@ -269,6 +312,11 @@ def compress_git_diff(
         if omitted:
             output.append(f"... {len(omitted)} status lines omitted ...")
         return "\n".join(output)
+
+    # For git diff, check if it has standard diff headers
+    if not _has_diff_git_header(text):
+        # Not a standard diff format - pass through unchanged
+        return text
 
     # For git diff, parse by file
     total_lines = len(text.splitlines())
@@ -323,6 +371,11 @@ class GitDiffRule(CompressionRule):
     def matches_command(self, command: str) -> bool:
         """Match only 'git diff' and 'git status' subcommands.
 
+        Handles:
+        - git diff, git diff HEAD, git diff --name-only, etc.
+        - git -C /path diff, git --no-pager diff
+        - git status, git status --short, git status -sb
+
         Does NOT match:
         - Other git subcommands (log, push, commit, etc.)
         - GNU diff command
@@ -331,11 +384,35 @@ class GitDiffRule(CompressionRule):
         parts = command.strip().split()
         if not parts:
             return False
-        if parts[0] != "git":
+
+        # Skip global flags like -C, --no-pager, etc.
+        i = 0
+        while i < len(parts) and parts[i].startswith("-"):
+            i += 1
+            # Skip argument to -C
+            if i < len(parts) and parts[i - 1] == "-C":
+                i += 1
+
+        if i >= len(parts):
             return False
-        if len(parts) < 2:
+
+        if parts[i] != "git":
             return False
-        subcommand = parts[1]
+
+        i += 1
+        if i >= len(parts):
+            return False
+
+        # Skip more global flags after 'git'
+        while i < len(parts) and parts[i].startswith("-"):
+            i += 1
+            if i < len(parts) and parts[i - 1] == "-C":
+                i += 1
+
+        if i >= len(parts):
+            return False
+
+        subcommand = parts[i]
         return subcommand in ("diff", "status")
 
     def compress(self, command: str, output: str) -> str:
