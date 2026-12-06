@@ -32,7 +32,7 @@ class CompressionRegistry:
                 return rule
         return FALLBACK_RULE
 
-    def compress(self, command: str, output: str) -> str:
+    def compress(self, command: str, output: str, **kwargs) -> str:
         """Compress output using the appropriate rule.
 
         If the rule raises an exception, falls back to returning
@@ -41,13 +41,14 @@ class CompressionRegistry:
         Args:
             command: The command that produced the output.
             output: The raw output to compress.
+            **kwargs: Additional parameters passed to the rule's compress method.
 
         Returns:
             Compressed output, or original output if compression fails.
         """
         rule = self.get_rule(command)
         try:
-            return rule.compress(command, output)
+            return rule.compress(command, output, **kwargs)
         except Exception:
             # Safe fallback: never let compression break the output
             return output
@@ -65,6 +66,9 @@ def get_registry() -> CompressionRegistry:
     return _registry
 
 
-def compress(command: str, output: str) -> str:
-    """Convenience function to compress output using the global registry."""
-    return get_registry().compress(command, output)
+def compress(command: str, output: str, **kwargs) -> str:
+    """Convenience function to compress output using the global registry.
+
+    Additional keyword arguments are passed to the rule's compress method.
+    """
+    return get_registry().compress(command, output, **kwargs)
