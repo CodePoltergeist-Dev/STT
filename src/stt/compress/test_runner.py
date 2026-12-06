@@ -42,10 +42,10 @@ PYTEST_KEEP_PATTERNS: Final = [
 
 # Patterns for jest output that must always be kept
 JEST_KEEP_PATTERNS: Final = [
-    # Test suite results
+    # Test suite results (PASS/FAIL headers)
     re.compile(r"^\s*(PASS|FAIL)\s+"),
-    # Test status
-    re.compile(r"^\s*[✓✕]\s"),
+    # Test status - only keep FAIL (✕) marks, not PASS (✓) marks in the middle
+    re.compile(r"^\s*✕\s"),
     # Failure details
     re.compile(r"^\s*●\s"),
     re.compile(r"^\s*at\s"),
@@ -121,9 +121,12 @@ def _parse_pytest_sections(text: str) -> list[tuple[str, list[str]]]:
         elif line.startswith("----------"):
             # Sub-section headers within failures
             current_lines.append(line)
-        elif re.match(r"^\s*(test_.*\.py|tests/.*\.py)::", line) and any(s in line.upper() for s in ("PASSED", "FAILED", "ERROR", "SKIPPED", "XFAIL", "XPASS")):
+        test_run_sections = ("test_run", "failures", "summary", "warnings", "final_summary")
+        verbose_pattern = r"^\s*(test_.*\.py|tests/.*\.py)::"
+        verbose_status = ("PASSED", "FAILED", "ERROR", "SKIPPED", "XFAIL", "XPASS")
+        if re.match(verbose_pattern, line) and any(s in line.upper() for s in verbose_status):
             # Verbose mode test lines
-            if current_section not in ("test_run", "failures", "summary", "warnings", "final_summary"):
+            if current_section not in test_run_sections:
                 if current_lines:
                     sections.append((current_section, current_lines))
                 current_section = "test_run"
@@ -132,14 +135,16 @@ def _parse_pytest_sections(text: str) -> list[tuple[str, list[str]]]:
                 current_lines.append(line)
         elif re.match(r"^\s*(test_.*\.py|tests/.*\.py)\s+[.FsxX]+", line):
             # Dot format test lines (non-verbose)
-            if current_section not in ("test_run", "failures", "summary", "warnings", "final_summary"):
+            if current_section not in test_run_sections:
                 if current_lines:
                     sections.append((current_section, current_lines))
                 current_section = "test_run"
                 current_lines = [line]
             else:
                 current_lines.append(line)
-        elif current_section == "test_run" and (not line.strip() or re.match(r"^=+ \d+ (passed|failed|error|skipped|xfailed|xpassed)", line)):
+        final_summary_pattern = r"^=+ \d+ (passed|failed|error|skipped|xfailed|xpassed)"
+        is_final_summary = not line.strip() or re.match(final_summary_pattern, line)
+        if current_section == "test_run" and is_final_summary:
             # Empty line or final summary line during test_run - start new section
             if current_lines:
                 sections.append((current_section, current_lines))
@@ -170,7 +175,10 @@ def _compress_pytest_section(section_name: str, lines: list[str], keep: int = 5)
         # Keep first and last N lines, plus any non-passing indicators
         keep_indices = set()
         for i, line in enumerate(lines):
-            if i < keep or i >= len(lines) - keep or line.startswith(("F", "E", "s", "x", "X")) or "FAILED" in line or "ERROR" in line:
+            starts_with_failure = line.startswith(("F", "E", "s", "x", "X"))
+            contains_failure = "FAILED" in line or "ERROR" in line
+            is_failure = starts_with_failure or contains_failure
+            if i < keep or i >= len(lines) - keep or is_failure:
                 keep_indices.add(i)
 
         # If few lines would be omitted, don't compress
@@ -209,7 +217,8 @@ def _parse_jest_sections(text: str) -> list[tuple[str, list[str]]]:
 
     for line in lines:
         # Check for summary lines FIRST (they take priority)
-        if line.startswith("Test Suites:") or line.startswith("Tests:") or line.startswith("Snapshots:") or line.startswith("Time:"):
+        summary_prefixes = ("Test Suites:", "Tests:", "Snapshots:", "Time:")
+        if any(line.startswith(p) for p in summary_prefixes):
             if current_section != "summary":
                 if current_lines:
                     sections.append((current_section, current_lines))
@@ -273,10 +282,22 @@ def _compress_jest_section(section_name: str, lines: list[str], keep: int = 5) -
         # Keep: PASS/FAIL suite headers, failure details (●, at, expect, Expected, Received)
         keep_indices = set()
         for i, line in enumerate(lines):
-            if i < keep or i >= len(lines) - keep or re.match(r"^\s*(PASS|FAIL)\s+", line) or "✕" in line or "●" in line or any(p.search(line) for p in JEST_KEEP_PATTERNS):
+            is_suite_header = re.match(r"^\s*(PASS|FAIL)\s+", line)
+            is_failure_detail = "✕" in line or "●" in line
+            is_keep_pattern = any(p.search(line) for p in JEST_KEEP_PATTERNS)
+            should_keep = (
+                i < keep
+                or i >= len(lines) - keep
+                or is_suite_header
+                or is_failure_detail
+                or is_keep_pattern
+            )
+            if should_keep:
                 keep_indices.add(i)
 
-        if len(keep_indices) >= len(lines) - 2:
+        # Only skip compression if very few lines would be omitted (<= keep)
+        omitted_count = len(lines) - len(keep_indices)
+        if omitted_count <= keep:
             return lines
 
         output = []
@@ -395,7 +416,9 @@ def compress_jest(
     # Check if it's jest output
     is_jest = (
         "jest" in command.lower()
-        or any("PASS" in line or "FAIL" in line or "✓" in line or "✕" in line for line in lines[:15])
+        or any(
+            "PASS" in line or "FAIL" in line or "✓" in line or "✕" in line for line in lines[:15]
+        )
         or any(line.startswith("Test Suites:") or line.startswith("Tests:") for line in lines)
     )
     if not is_jest:
@@ -422,7 +445,11 @@ class PytestRule(CompressionRule):
         parts = command.strip().split()
         if not parts:
             return False
-        return parts[0] == "pytest" or (len(parts) >= 3 and parts[0] == "python" and parts[1] == "-m" and parts[2] == "pytest")
+        is_pytest = parts[0] == "pytest"
+        is_python_m_pytest = (
+            len(parts) >= 3 and parts[0] == "python" and parts[1] == "-m" and parts[2] == "pytest"
+        )
+        return is_pytest or is_python_m_pytest
 
     def compress(self, command: str, output: str, **kwargs) -> str:
         threshold = kwargs.get("threshold", 20)

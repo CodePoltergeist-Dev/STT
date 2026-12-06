@@ -2,7 +2,15 @@
 
 import sys
 from pathlib import Path
+
 import pytest
+
+from stt.compress.test_runner import (
+    JestRule,
+    PytestRule,
+    compress_jest,
+    compress_pytest,
+)
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -11,38 +19,84 @@ def _read_fixture(name: str) -> str:
     return (FIXTURES_DIR / name).read_text(encoding="utf-8")
 
 
-def get_fresh_compress_jest():
+@pytest.fixture
+def fresh_compress_jest():
     """Force fresh import of compress_jest to avoid pytest module caching."""
     for mod in list(sys.modules.keys()):
         if "stt" in mod:
             del sys.modules[mod]
-    from stt.compress.test_runner import compress_jest
-    return compress_jest
+    from stt.compress.test_runner import compress_jest as fresh_compress_jest
+
+    return fresh_compress_jest
+
+
+class TestOmissionNotices:
+    """Regression tests: every compression rule must emit a visible omission notice."""
+
+    def test_dir_listing_omission_notice(self):
+        from stt.compress.dir_listings import compress_dir_listing
+
+        lines = [f"file_{i}.txt" for i in range(50)]
+        output = "\n".join(lines)
+        result = compress_dir_listing(output, threshold=20, keep=5)
+        assert "omitted" in result.lower()
+        assert "lines omitted" in result.lower()
+
+    def test_git_diff_omission_notice(self):
+        from stt.compress.git_diff import compress_git_diff
+
+        # Create a large diff with many context lines
+        diff = "diff --git a/file.txt b/file.txt\n"
+        diff += "--- a/file.txt\n+++ b/file.txt\n"
+        diff += "@@ -1,100 +1,100 @@\n"
+        for i in range(100):
+            diff += f" line {i}\n"
+        for i in range(100, 200):
+            diff += f"+added line {i}\n"
+        result = compress_git_diff(diff, threshold=30, keep=5)
+        assert "omitted" in result.lower()
+
+    def test_pytest_omission_notice(self):
+        lines = [f"test_foo.py::test_{i} PASSED" for i in range(50)]
+        output = "============================= test session starts =============================\n"
+        output += "collected 50 items\n\n"
+        output += "\n".join(lines)
+        output += "\n\n========================= 50 passed in 0.45s ========================="
+        result = compress_pytest(output, command="pytest -v", threshold=20, keep=5)
+        assert "omitted" in result.lower()
+        assert "lines omitted" in result.lower() or "test lines omitted" in result.lower()
+
+    def test_jest_omission_notice(self):
+        lines = [f"  ✓ test {i}" for i in range(1, 51)]
+        output = "PASS  test/foo.test.js\n" + "\n".join(lines)
+        output += (
+            "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\n"
+            "Snapshots: 0 total\nTime: 1.234s"
+        )
+        result = compress_jest(output, command="jest", threshold=20, keep=5)
+        assert "omitted" in result.lower()
+        assert "lines omitted" in result.lower() or "test lines omitted" in result.lower()
 
 
 class TestCompressPytest:
     """Tests for compress_pytest function."""
 
-    def test_empty_input(self, fresh_compress_jest):
+    def test_empty_input(self):
         """Empty input returns empty output."""
-        from stt.compress.test_runner import compress_pytest
         assert compress_pytest("") == ""
 
     def test_small_output_kept_as_is(self):
         """Small output under threshold kept as-is."""
-        from stt.compress.test_runner import compress_pytest
         output = "1 passed in 0.01s"
         assert compress_pytest(output, threshold=20) == output
 
     def test_passes_through_non_pytest(self):
         """Non-pytest output passes through unchanged."""
-        from stt.compress.test_runner import compress_pytest
         output = "some other command output\nwith multiple lines"
         assert compress_pytest(output, command="some-command") == output
 
     def test_real_pytest_passing_compressed(self):
         """Real passing pytest output compressed heavily."""
-        from stt.compress.test_runner import compress_pytest
         fixture = _read_fixture("pytest_passing.txt")
         output = compress_pytest(fixture, threshold=10, keep=3)
         # Should keep header and summary, collapse passing dots
@@ -52,7 +106,6 @@ class TestCompressPytest:
 
     def test_real_pytest_failing_keeps_failures(self):
         """Real failing pytest output keeps all failure details."""
-        from stt.compress.test_runner import compress_pytest
         fixture = _read_fixture("pytest_failing.txt")
         output = compress_pytest(fixture, threshold=10, keep=3)
         # Should keep all failure details
@@ -70,7 +123,6 @@ class TestCompressPytest:
 
     def test_keeps_assertion_messages(self):
         """Assertion failure messages are preserved."""
-        from stt.compress.test_runner import compress_pytest
         output = """============================= test session starts =============================
 collected 5 items
 
@@ -94,7 +146,6 @@ FAILED test_foo.py::test_fail - one does not equal two
 
     def test_keeps_tracebacks(self):
         """Full tracebacks are preserved for failures."""
-        from stt.compress.test_runner import compress_pytest
         output = """============================= test session starts =============================
 collected 1 item
 
@@ -118,7 +169,6 @@ FAILED test_foo.py::test_fail - assert 1 == 2
 
     def test_keeps_errors_and_exceptions(self):
         """Errors and exceptions with tracebacks are preserved."""
-        from stt.compress.test_runner import compress_pytest
         output = """============================= test session starts =============================
 collected 2 items
 
@@ -142,7 +192,6 @@ ERROR test_foo.py::test_error - ValueError: something went wrong
 
     def test_keeps_collection_errors(self):
         """Collection errors are preserved."""
-        from stt.compress.test_runner import compress_pytest
         output = """============================= test session starts =============================
 ERROR collecting test_foo.py
 ImportError while importing test module 'test_foo.py'.
@@ -158,7 +207,6 @@ ImportError: No module named 'missing_module'
 
     def test_keeps_warnings_summary(self):
         """Warnings summary is preserved."""
-        from stt.compress.test_runner import compress_pytest
         output = """============================= test session starts =============================
 collected 2 items
 
@@ -176,7 +224,6 @@ test_foo.py:2: UserWarning: something
 
     def test_verbose_mode_compressed(self):
         """Verbose mode output with test names is compressed."""
-        from stt.compress.test_runner import compress_pytest
         # Many passing tests with verbose names (pytest -v outputs "PASSED" in uppercase)
         lines = [f"test_foo.py::test_{i} PASSED" for i in range(50)]
         output = "============================= test session starts =============================\n"
@@ -193,7 +240,6 @@ test_foo.py:2: UserWarning: something
 
     def test_mixed_pass_fail_verbose(self):
         """Mixed pass/fail in verbose mode keeps failures."""
-        from stt.compress.test_runner import compress_pytest
         lines = [
             "test_foo.py::test_0 PASSED",
             "test_foo.py::test_1 FAILED",
@@ -204,7 +250,9 @@ test_foo.py:2: UserWarning: something
         output = "============================= test session starts =============================\n"
         output += "collected 5 items\n\n"
         output += "\n".join(lines)
-        output += "\n\n========================= 2 failed, 3 passed in 0.45s ========================="
+        output += (
+            "\n\n========================= 2 failed, 3 passed in 0.45s ========================="
+        )
 
         result = compress_pytest(output, threshold=10)
         # All failures should be kept
@@ -217,29 +265,28 @@ test_foo.py:2: UserWarning: something
 class TestCompressJest:
     """Tests for compress_jest function."""
 
-    def test_empty_input(self):
+    def test_empty_input(self, fresh_compress_jest):
         """Empty input returns empty output."""
-        fresh_compress_jest = get_fresh_compress_jest()
         assert fresh_compress_jest("") == ""
 
-    def test_small_output_kept_as_is(self):
+    def test_small_output_kept_as_is(self, fresh_compress_jest):
         """Small output under threshold kept as-is."""
-        fresh_compress_jest = get_fresh_compress_jest()
         output = "PASS  test/foo.test.js\n  ✓ test passes (5ms)"
         assert fresh_compress_jest(output, threshold=20) == output
 
-    def test_passes_through_non_jest(self):
+    def test_passes_through_non_jest(self, fresh_compress_jest):
         """Non-jest output passes through unchanged."""
-        fresh_compress_jest = get_fresh_compress_jest()
         output = "some other command output\nwith multiple lines"
         assert fresh_compress_jest(output, command="some-command") == output
 
-    def test_jest_passing_compressed(self):
+    def test_jest_passing_compressed(self, fresh_compress_jest):
         """Jest passing output compressed."""
-        fresh_compress_jest = get_fresh_compress_jest()
         lines = [f"  ✓ test {i}" for i in range(1, 51)]
         output = "PASS  test/foo.test.js\n" + "\n".join(lines)
-        output += "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\nSnapshots: 0 total\nTime: 1.234s"
+        output += (
+            "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\n"
+            "Snapshots: 0 total\nTime: 1.234s"
+        )
 
         result = fresh_compress_jest(output, command="jest", threshold=20, keep=5)
         assert "PASS" in result
@@ -249,9 +296,8 @@ class TestCompressJest:
         assert "Test Suites: 1 passed" in result
         assert "Tests: 50 passed" in result
 
-    def test_jest_failing_keeps_failures(self):
+    def test_jest_failing_keeps_failures(self, fresh_compress_jest):
         """Jest failing output keeps failure details."""
-        fresh_compress_jest = get_fresh_compress_jest()
         output = """PASS  test/bar.test.js
   ✓ test passes
 
@@ -283,9 +329,8 @@ Time: 1.234s
         assert "at Object.<anonymous>" in result
         assert "Test Suites: 1 failed" in result
 
-    def test_jest_error_kept(self):
+    def test_jest_error_kept(self, fresh_compress_jest):
         """Jest test errors are kept."""
-        fresh_compress_jest = get_fresh_compress_jest()
         output = """FAIL  test/foo.test.js
   ✕ test throws error
     ● test throws error › TypeError: Cannot read property of undefined
@@ -309,11 +354,13 @@ class TestPytestRule:
     """Tests for the PytestRule implementation."""
 
     def test_command_names(self):
+
         rule = PytestRule()
         assert "pytest" in rule.command_names
         assert "python -m pytest" in rule.command_names
 
     def test_matches_pytest(self):
+
         rule = PytestRule()
         assert rule.matches_command("pytest")
         assert rule.matches_command("pytest -v")
@@ -322,6 +369,7 @@ class TestPytestRule:
         assert rule.matches_command("python -m pytest -v")
 
     def test_does_not_match_other(self):
+
         rule = PytestRule()
         assert not rule.matches_command("jest")
         assert not rule.matches_command("python -m unittest")
@@ -332,11 +380,13 @@ class TestJestRule:
     """Tests for the JestRule implementation."""
 
     def test_command_names(self):
+
         rule = JestRule()
         assert "jest" in rule.command_names
         assert "npx jest" in rule.command_names
 
     def test_matches_jest(self):
+
         rule = JestRule()
         assert rule.matches_command("jest")
         assert rule.matches_command("jest --watch")
@@ -344,6 +394,7 @@ class TestJestRule:
         assert rule.matches_command("npx jest --coverage")
 
     def test_does_not_match_other(self):
+
         rule = JestRule()
         assert not rule.matches_command("pytest")
         assert not rule.matches_command("npm test")
