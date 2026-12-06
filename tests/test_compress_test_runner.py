@@ -11,8 +11,7 @@ def _read_fixture(name: str) -> str:
     return (FIXTURES_DIR / name).read_text(encoding="utf-8")
 
 
-@pytest.fixture(autouse=True)
-def fresh_compress_jest():
+def get_fresh_compress_jest():
     """Force fresh import of compress_jest to avoid pytest module caching."""
     for mod in list(sys.modules.keys()):
         if "stt" in mod:
@@ -232,8 +231,9 @@ class TestCompressJest:
         output = "some other command output\nwith multiple lines"
         assert fresh_compress_jest(output, command="some-command") == output
 
-    def test_jest_passing_compressed(self, fresh_compress_jest):
+    def test_jest_passing_compressed(self):
         """Jest passing output compressed."""
+        fresh_compress_jest = get_fresh_compress_jest()
         lines = [f"  ✓ test {i}" for i in range(1, 51)]
         output = "PASS  test/foo.test.js\n" + "\n".join(lines)
         output += "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\nSnapshots: 0 total\nTime: 1.234s"
