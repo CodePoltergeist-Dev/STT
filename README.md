@@ -2,7 +2,7 @@
 
 > One free plugin that cuts token waste in Claude Code. Built from scratch, benchmarked honestly.
 
-**Status:** draft, pre-v0.1. Nothing below is claimed until the benchmark proves it.
+**Status:** v0.1 (unreleased). Compression rules and CLI are implemented and tested. Hook integration is implemented but NOT yet verified in a real Claude Code session. No benchmark numbers exist yet.
 
 ## Why this exists
 
@@ -12,9 +12,9 @@ STT attacks each leak with a small, independent module and ships them together a
 
 ## Install (target experience)
 
-```
-# TODO: replace with the real command once the plugin format is verified
-/plugin install stt
+```bash
+# Not yet available. Hook integration unverified.
+# See docs/HOOK_FACTS.md for current status.
 ```
 
 Fallback if the plugin format can't bundle everything: a single `install.sh` that registers the hook, the MCP server and the slash command.
@@ -48,7 +48,9 @@ Add to `.claude/settings.json` (choose one):
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_hook.py"]
+            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_hook.py"],
+            "timeout": 10,
+            "onFailure": "continue"
           }
         ]
       }
@@ -68,7 +70,9 @@ Add to `.claude/settings.json` (choose one):
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_wrapper.py"]
+            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_wrapper.py"],
+            "timeout": 10,
+            "onFailure": "continue"
           }
         ]
       }
@@ -77,7 +81,9 @@ Add to `.claude/settings.json` (choose one):
 }
 ```
 
-Both designs include a fail-safe: if compression fails for any reason, the original output passes through unchanged.
+> **WARNING:** Hook integration (Design A and B) is implemented but NOT yet verified in a real Claude Code session.
+> The exact hook event payload shape, field names, and documented output-replacement mechanism have not been confirmed against the official Claude Code hooks documentation for this version.
+> See `docs/HOOK_FACTS.md` for the current discovery status.
 
 ### What gets compressed (v0.1)
 
@@ -93,7 +99,7 @@ Unrecognized commands or formats pass through unchanged.
 
 ## How it fits together
 
-A plugin bundles several kinds of pieces. Each STT module uses the one that actually fits its job:
+**TODO:** This section describes the planned architecture. The hook integration (Design A/B) has not been verified against the official Claude Code hooks documentation. The MCP server, slash commands, and skills are not yet implemented. This will be updated once hook discovery (Phase 3) is complete.
 
 | Module | What it does | Plugin component | Why this component |
 |--------|--------------|------------------|--------------------|
@@ -118,7 +124,7 @@ Claude Code
               └── bench logger (tokens in/out, latency, rate-limit hits)
 ```
 
-> TODO (verify against current Claude Code docs before building): the plugin manifest format, hook configuration, MCP registration and slash-command format, and what the API router logs by default.
+> **TODO (verify against current Claude Code docs before building):** the plugin manifest format, hook configuration, MCP registration and slash-command format, and what the API router logs by default.
 
 Modules stay **independent**: each works and is testable alone, and the plugin only bundles them. The benchmark depends on that, since it compares each module alone against all combined.
 
@@ -131,19 +137,19 @@ Modules stay **independent**: each works and is testable alone, and the plugin o
 
 ## Repo layout (planned)
 
-```
+```text
 stt/
 ├── plugin/                    # what users install
-│   ├── manifest               # plugin definition (format TBD)
+│   ├── manifest.json          # plugin definition (format TBD)
 │   ├── hooks/                 # compress entry point
 │   ├── mcp/                   # server entry point exposing memory + graph tools
 │   ├── commands/              # slash commands
 │   └── skills/stt-guide/      # small usage-guide skill
 ├── src/stt/                   # core library, independent of the plugin wrapper
 │   ├── compress/
-│   ├── memory/
-│   ├── graph/
-│   └── bench/
+│   ├── memory/  (not yet implemented)
+│   ├── graph/   (not yet implemented)
+│   └── bench/   (not yet implemented)
 ├── tests/
 ├── benchmarks/
 │   ├── tasks/                 # fixed task set
@@ -160,7 +166,7 @@ Keeping the logic in `src/stt/` and only thin wrappers in `plugin/` means the mo
 
 ## Roadmap
 
-- [ ] **v0.1**: `compress` for git diff, test output, directory listings, wired as a hook, with tests and a first measured saving
+- [ ] **v0.1**: `compress` for git diff, test output, directory listings, with tests. Hook integration pending verification. No measured savings yet.
 - [ ] **v0.2**: `bench` logger + task set; baseline numbers committed
 - [ ] **v0.3**: `memory` ingestion + retrieval + MCP server + slash command
 - [ ] **v0.4**: `graph` (tree-sitter, incremental rebuild) added to the MCP server
@@ -178,6 +184,15 @@ Keeping the logic in `src/stt/` and only thin wrappers in `plugin/` means the mo
 | full plugin | TBD | TBD | TBD | |
 
 Also report: tasks completed per day before rate limits, per model. Measure the plugin's own overhead too (the guide skill and tool descriptions cost tokens), since that has to come out net positive.
+
+## Known limitations
+
+- Only matches simple commands (`git diff`, `pytest`, `jest`, `ls`/`dir`/`tree`). Compound commands (`cd x && git diff`, `pytest | head`, `foo || bar`) pass through untouched.
+- No measurements yet — all savings claims are unverified.
+- Hook integration (Design A and B) not verified in a live Claude Code session.
+- Tested on Windows (primary) and Linux (CI). macOS untested.
+- `memory`, `graph`, `bench` modules not yet implemented.
+- No MCP server, slash commands, or skills yet.
 
 ## Git and GitHub workflow
 
@@ -212,4 +227,4 @@ Inspired by ideas from [ccusage](https://github.com/ryoppippi/ccusage), [rtk](ht
 
 ## License
 
-TBD (MIT is the usual choice for a portfolio project).
+MIT License (to be added).
