@@ -10,6 +10,7 @@ htmlcov/
 .venv/
 venv/
 env/
+.ruff_cache/
 
 # STT data
 .stt/
@@ -23,6 +24,7 @@ logs/
 .env
 .env.local
 *.env
+.claude/settings.local.json
 
 # IDE
 .vscode/
@@ -38,3 +40,6 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# Spike/hook discovery
+spike/captured/
