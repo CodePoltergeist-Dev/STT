@@ -48,15 +48,17 @@ LOCK_FILE_PATTERNS = [
 ]
 
 # Formats that are NOT standard diff format - pass through unchanged
-UNRECOGNIZED_DIFF_FORMATS = frozenset({
-    "--stat",
-    "--name-only",
-    "--name-status",
-    "--shortstat",
-    "--numstat",
-    "--dirstat",
-    "--summary",
-})
+UNRECOGNIZED_DIFF_FORMATS = frozenset(
+    {
+        "--stat",
+        "--name-only",
+        "--name-status",
+        "--shortstat",
+        "--numstat",
+        "--dirstat",
+        "--summary",
+    }
+)
 
 # Max omitted files to list in summary before truncating
 MAX_OMITTED_FILES_TO_LIST = 10
@@ -415,9 +417,11 @@ class GitDiffRule(CompressionRule):
         subcommand = parts[i]
         return subcommand in ("diff", "status")
 
-    def compress(self, command: str, output: str) -> str:
+    def compress(self, command: str, output: str, **kwargs) -> str:
         """Compress git diff or git status output."""
-        return compress_git_diff(output, command)
+        threshold = kwargs.get("threshold", 30)
+        keep = kwargs.get("keep", 5)
+        return compress_git_diff(output, command, threshold=threshold, keep=keep)
 
 
 # Register the rule on module import
