@@ -54,9 +54,11 @@ class DirListingRule(CompressionRule):
     def command_names(self) -> tuple[str, ...]:
         return ("ls", "dir", "tree")
 
-    def compress(self, command: str, output: str) -> str:
+    def compress(self, command: str, output: str, **kwargs) -> str:
         """Compress directory listing output."""
-        return compress_dir_listing(output)
+        threshold = kwargs.get("threshold", 20)
+        keep = kwargs.get("keep", 10)
+        return compress_dir_listing(output, threshold=threshold, keep=keep)
 
 
 def compress_dir_listing(

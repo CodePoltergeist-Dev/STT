@@ -19,6 +19,78 @@ STT attacks each leak with a small, independent module and ships them together a
 
 Fallback if the plugin format can't bundle everything: a single `install.sh` that registers the hook, the MCP server and the slash command.
 
+## Usage (v0.1: compress)
+
+The compressor filters noisy tool output before it enters the agent's context.
+
+### Quick test from the CLI
+
+```bash
+# Run a command and compress its output
+python -m plugin.stt_cli "pytest -v" --threshold 10
+
+# Pipe existing output
+python -m pytest tests/ -v 2>&1 | head -20 | python -m plugin.stt_cli "pytest -v" --threshold 10
+```
+
+### Wired into Claude Code
+
+Add to `.claude/settings.json` (choose one):
+
+**Design A: PostToolUse hook (output replacement)**
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_hook.py"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**Design B: PreToolUse wrapper (command rewrite, preserves exit code + stderr)**
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/plugin/stt_wrapper.py"]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Both designs include a fail-safe: if compression fails for any reason, the original output passes through unchanged.
+
+### What gets compressed (v0.1)
+
+| Command pattern | What's kept | What's dropped |
+|-----------------|-------------|----------------|
+| `git diff`, `git diff HEAD`, `git diff --cached` | Hunk headers, all `+`/`-` lines, file headers, binary/rename/mode info, errors | Long unchanged context; middle file diffs summarized with `+/-` counts (truncated at 10) |
+| `git status`, `git status --short`, `git status -sb` | All status lines if small; first/last N + errors if large | Middle status lines |
+| `git diff --stat`, `--name-only`, `--name-status` | Output passes through unchanged (not standard diff format) |
+| `pytest`, `python -m pytest` (dot or verbose) | All failures, errors, tracebacks, assertion messages, final summary | Passing test dots/lines |
+| `jest`, `npx jest` | All failures, errors, stack traces, summary lines | Passing test checkmarks |
+
+Unrecognized commands or formats pass through unchanged.
+
 ## How it fits together
 
 A plugin bundles several kinds of pieces. Each STT module uses the one that actually fits its job:
