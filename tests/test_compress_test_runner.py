@@ -217,17 +217,20 @@ test_foo.py:2: UserWarning: something
 class TestCompressJest:
     """Tests for compress_jest function."""
 
-    def test_empty_input(self, fresh_compress_jest):
+    def test_empty_input(self):
         """Empty input returns empty output."""
+        fresh_compress_jest = get_fresh_compress_jest()
         assert fresh_compress_jest("") == ""
 
-    def test_small_output_kept_as_is(self, fresh_compress_jest):
+    def test_small_output_kept_as_is(self):
         """Small output under threshold kept as-is."""
+        fresh_compress_jest = get_fresh_compress_jest()
         output = "PASS  test/foo.test.js\n  ✓ test passes (5ms)"
         assert fresh_compress_jest(output, threshold=20) == output
 
-    def test_passes_through_non_jest(self, fresh_compress_jest):
+    def test_passes_through_non_jest(self):
         """Non-jest output passes through unchanged."""
+        fresh_compress_jest = get_fresh_compress_jest()
         output = "some other command output\nwith multiple lines"
         assert fresh_compress_jest(output, command="some-command") == output
 
@@ -246,8 +249,9 @@ class TestCompressJest:
         assert "Test Suites: 1 passed" in result
         assert "Tests: 50 passed" in result
 
-    def test_jest_failing_keeps_failures(self, fresh_compress_jest):
+    def test_jest_failing_keeps_failures(self):
         """Jest failing output keeps failure details."""
+        fresh_compress_jest = get_fresh_compress_jest()
         output = """PASS  test/bar.test.js
   ✓ test passes
 
@@ -279,8 +283,9 @@ Time: 1.234s
         assert "at Object.<anonymous>" in result
         assert "Test Suites: 1 failed" in result
 
-    def test_jest_error_kept(self, fresh_compress_jest):
+    def test_jest_error_kept(self):
         """Jest test errors are kept."""
+        fresh_compress_jest = get_fresh_compress_jest()
         output = """FAIL  test/foo.test.js
   ✕ test throws error
     ● test throws error › TypeError: Cannot read property of undefined
