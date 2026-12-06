@@ -1,6 +1,8 @@
 """Tests for pytest and jest compression."""
 
+import sys
 from pathlib import Path
+import pytest
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -9,10 +11,20 @@ def _read_fixture(name: str) -> str:
     return (FIXTURES_DIR / name).read_text(encoding="utf-8")
 
 
+@pytest.fixture(autouse=True)
+def fresh_compress_jest():
+    """Force fresh import of compress_jest to avoid pytest module caching."""
+    for mod in list(sys.modules.keys()):
+        if "stt" in mod:
+            del sys.modules[mod]
+    from stt.compress.test_runner import compress_jest
+    return compress_jest
+
+
 class TestCompressPytest:
     """Tests for compress_pytest function."""
 
-    def test_empty_input(self):
+    def test_empty_input(self, fresh_compress_jest):
         """Empty input returns empty output."""
         from stt.compress.test_runner import compress_pytest
         assert compress_pytest("") == ""
@@ -206,34 +218,27 @@ test_foo.py:2: UserWarning: something
 class TestCompressJest:
     """Tests for compress_jest function."""
 
-    def test_empty_input(self):
+    def test_empty_input(self, fresh_compress_jest):
         """Empty input returns empty output."""
-        from stt.compress.test_runner import compress_jest
-        assert compress_jest("") == ""
+        assert fresh_compress_jest("") == ""
 
-    def test_small_output_kept_as_is(self):
+    def test_small_output_kept_as_is(self, fresh_compress_jest):
         """Small output under threshold kept as-is."""
-        from stt.compress.test_runner import compress_jest
         output = "PASS  test/foo.test.js\n  ✓ test passes (5ms)"
-        assert compress_jest(output, threshold=20) == output
+        assert fresh_compress_jest(output, threshold=20) == output
 
-    def test_passes_through_non_jest(self):
+    def test_passes_through_non_jest(self, fresh_compress_jest):
         """Non-jest output passes through unchanged."""
-        from stt.compress.test_runner import compress_jest
         output = "some other command output\nwith multiple lines"
-        assert compress_jest(output, command="some-command") == output
+        assert fresh_compress_jest(output, command="some-command") == output
 
-    def test_jest_passing_compressed(self):
+    def test_jest_passing_compressed(self, fresh_compress_jest):
         """Jest passing output compressed."""
-        import importlib
-        import stt.compress.test_runner
-        importlib.reload(stt.compress.test_runner)
-        from stt.compress.test_runner import compress_jest
         lines = [f"  ✓ test {i}" for i in range(1, 51)]
         output = "PASS  test/foo.test.js\n" + "\n".join(lines)
         output += "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\nSnapshots: 0 total\nTime: 1.234s"
 
-        result = compress_jest(output, command="jest", threshold=20, keep=5)
+        result = fresh_compress_jest(output, command="jest", threshold=20, keep=5)
         assert "PASS" in result
         assert "test 1" in result
         assert "test 50" in result
@@ -241,9 +246,8 @@ class TestCompressJest:
         assert "Test Suites: 1 passed" in result
         assert "Tests: 50 passed" in result
 
-    def test_jest_failing_keeps_failures(self):
+    def test_jest_failing_keeps_failures(self, fresh_compress_jest):
         """Jest failing output keeps failure details."""
-        from stt.compress.test_runner import compress_jest
         output = """PASS  test/bar.test.js
   ✓ test passes
 
@@ -267,7 +271,7 @@ Tests: 1 failed, 1 passed, 2 total
 Snapshots: 0 total
 Time: 1.234s
 """
-        result = compress_jest(output, threshold=10)
+        result = fresh_compress_jest(output, threshold=10)
         assert "FAIL" in result
         assert "expected 1 to equal 2" in result
         assert "Expected: 2" in result
@@ -275,7 +279,7 @@ Time: 1.234s
         assert "at Object.<anonymous>" in result
         assert "Test Suites: 1 failed" in result
 
-    def test_jest_error_kept(self):
+    def test_jest_error_kept(self, fresh_compress_jest):
         """Jest test errors are kept."""
         output = """FAIL  test/foo.test.js
   ✕ test throws error
@@ -287,15 +291,17 @@ Time: 1.234s
 
 Test Suites: 1 failed, 1 total
 Tests: 1 failed, 1 total
+Snapshots: 0 total
+Time: 1.234s
 """
-        result = compress_jest(output, threshold=10)
+        result = fresh_compress_jest(output, threshold=10)
         assert "TypeError" in result
         assert "Cannot read property" in result
         assert "undefined.foo()" in result
 
 
 class TestPytestRule:
-    """Tests for PytestRule implementation."""
+    """Tests for the PytestRule implementation."""
 
     def test_command_names(self):
         rule = PytestRule()
@@ -318,7 +324,7 @@ class TestPytestRule:
 
 
 class TestJestRule:
-    """Tests for JestRule implementation."""
+    """Tests for the JestRule implementation."""
 
     def test_command_names(self):
         rule = JestRule()
