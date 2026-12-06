@@ -225,6 +225,9 @@ class TestCompressJest:
 
     def test_jest_passing_compressed(self):
         """Jest passing output compressed."""
+        import importlib
+        import stt.compress.test_runner
+        importlib.reload(stt.compress.test_runner)
         from stt.compress.test_runner import compress_jest
         lines = [f"  ✓ test {i}" for i in range(1, 51)]
         output = "PASS  test/foo.test.js\n" + "\n".join(lines)
