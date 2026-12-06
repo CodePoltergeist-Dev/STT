@@ -415,9 +415,11 @@ class GitDiffRule(CompressionRule):
         subcommand = parts[i]
         return subcommand in ("diff", "status")
 
-    def compress(self, command: str, output: str) -> str:
+    def compress(self, command: str, output: str, **kwargs) -> str:
         """Compress git diff or git status output."""
-        return compress_git_diff(output, command)
+        threshold = kwargs.get("threshold", 30)
+        keep = kwargs.get("keep", 5)
+        return compress_git_diff(output, command, threshold=threshold, keep=keep)
 
 
 # Register the rule on module import

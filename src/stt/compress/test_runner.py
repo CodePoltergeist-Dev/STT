@@ -170,13 +170,7 @@ def _compress_pytest_section(section_name: str, lines: list[str], keep: int = 5)
         # Keep first and last N lines, plus any non-passing indicators
         keep_indices = set()
         for i, line in enumerate(lines):
-            if i < keep or i >= len(lines) - keep:
-                keep_indices.add(i)
-            # Check for pytest dot format chars (F, E, s, x, X) at start of line
-            elif line.startswith(("F", "E", "s", "x", "X")):
-                keep_indices.add(i)
-            # Check for verbose mode FAILED/ERROR (but not PASSED)
-            elif "FAILED" in line or "ERROR" in line:
+            if i < keep or i >= len(lines) - keep or line.startswith(("F", "E", "s", "x", "X")) or "FAILED" in line or "ERROR" in line:
                 keep_indices.add(i)
 
         # If few lines would be omitted, don't compress
@@ -279,13 +273,7 @@ def _compress_jest_section(section_name: str, lines: list[str], keep: int = 5) -
         # Keep: PASS/FAIL suite headers, failure details (●, at, expect, Expected, Received)
         keep_indices = set()
         for i, line in enumerate(lines):
-            if i < keep or i >= len(lines) - keep:
-                keep_indices.add(i)
-            elif re.match(r"^\s*(PASS|FAIL)\s+", line):
-                keep_indices.add(i)
-            elif "✕" in line or "●" in line:
-                keep_indices.add(i)
-            elif any(p.search(line) for p in JEST_KEEP_PATTERNS):
+            if i < keep or i >= len(lines) - keep or re.match(r"^\s*(PASS|FAIL)\s+", line) or "✕" in line or "●" in line or any(p.search(line) for p in JEST_KEEP_PATTERNS):
                 keep_indices.add(i)
 
         if len(keep_indices) >= len(lines) - 2:
@@ -436,8 +424,10 @@ class PytestRule(CompressionRule):
             return False
         return parts[0] == "pytest" or (len(parts) >= 3 and parts[0] == "python" and parts[1] == "-m" and parts[2] == "pytest")
 
-    def compress(self, command: str, output: str) -> str:
-        return compress_pytest(output, command)
+    def compress(self, command: str, output: str, **kwargs) -> str:
+        threshold = kwargs.get("threshold", 20)
+        keep = kwargs.get("keep", 5)
+        return compress_pytest(output, command, threshold=threshold, keep=keep)
 
 
 class JestRule(CompressionRule):
@@ -453,8 +443,10 @@ class JestRule(CompressionRule):
             return False
         return parts[0] == "jest" or (len(parts) >= 2 and parts[0] == "npx" and parts[1] == "jest")
 
-    def compress(self, command: str, output: str) -> str:
-        return compress_jest(output, command)
+    def compress(self, command: str, output: str, **kwargs) -> str:
+        threshold = kwargs.get("threshold", 20)
+        keep = kwargs.get("keep", 5)
+        return compress_jest(output, command, threshold=threshold, keep=keep)
 
 
 # Register the rules on module import

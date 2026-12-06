@@ -163,7 +163,7 @@ test_foo.py:2: UserWarning: something
     def test_verbose_mode_compressed(self):
         """Verbose mode output with test names is compressed."""
         # Many passing tests with verbose names (pytest -v outputs "PASSED" in uppercase)
-        lines = ["test_foo.py::test_{} PASSED".format(i) for i in range(50)]
+        lines = [f"test_foo.py::test_{i} PASSED" for i in range(50)]
         output = "============================= test session starts =============================\n"
         output += "collected 50 items\n\n"
         output += "\n".join(lines)
@@ -217,7 +217,7 @@ class TestCompressJest:
 
     def test_jest_passing_compressed(self):
         """Jest passing output compressed."""
-        lines = ["  ✓ test {}".format(i) for i in range(1, 51)]
+        lines = [f"  ✓ test {i}" for i in range(1, 51)]
         output = "PASS  test/foo.test.js\n" + "\n".join(lines)
         output += "\n\nTest Suites: 1 passed, 1 total\nTests: 50 passed, 50 total\nSnapshots: 0 total\nTime: 1.234s"
 

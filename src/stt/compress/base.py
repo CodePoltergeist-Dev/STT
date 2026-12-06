@@ -27,13 +27,14 @@ class CompressionRule(ABC):
         return cmd in self.command_names
 
     @abstractmethod
-    def compress(self, command: str, output: str) -> str:
+    def compress(self, command: str, output: str, **kwargs) -> str:
         """
         Compress the output for the given command.
 
         Args:
             command: The command that produced the output (e.g., "ls -la").
             output: The raw output to compress.
+            **kwargs: Additional parameters (threshold, keep, etc.)
 
         Returns:
             Compressed output. Must never drop errors, failures, or stack traces.
