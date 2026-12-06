@@ -10,6 +10,7 @@ class TestCompressionRule:
 
     def test_interface_requires_command_names(self):
         """CompressionRule requires command_names property."""
+
         # Can't instantiate abstract class directly
         class IncompleteRule(CompressionRule):
             def compress(self, command: str, output: str) -> str:
@@ -24,6 +25,7 @@ class TestCompressionRule:
 
     def test_interface_requires_compress(self):
         """CompressionRule requires compress method."""
+
         class IncompleteRule(CompressionRule):
             @property
             def command_names(self) -> tuple[str, ...]:

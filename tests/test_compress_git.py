@@ -33,20 +33,14 @@ REAL_GIT_DIFF_STAT = (
     " 2 files changed, 98 insertions(+), 17 deletions(-)"
 )
 
-REAL_GIT_DIFF_NAME_ONLY = (
-    "src/stt/compress/dir_listings.py\n"
-    "tests/test_compress_dir_listings.py"
-)
+REAL_GIT_DIFF_NAME_ONLY = "src/stt/compress/dir_listings.py\ntests/test_compress_dir_listings.py"
 
 REAL_GIT_DIFF_NAME_STATUS = (
-    "M\tsrc/stt/compress/dir_listings.py\n"
-    "M\ttests/test_compress_dir_listings.py"
+    "M\tsrc/stt/compress/dir_listings.py\nM\ttests/test_compress_dir_listings.py"
 )
 
 REAL_GIT_STATUS_SHORT = (
-    " M src/stt/compress/dir_listings.py\n"
-    " M tests/test_compress_dir_listings.py\n"
-    "?? .claude/"
+    " M src/stt/compress/dir_listings.py\n M tests/test_compress_dir_listings.py\n?? .claude/"
 )
 
 REAL_GIT_STATUS_SB = (
@@ -64,9 +58,9 @@ ANSI_COLORED_DIFF = (
     "+++ b/src/file.py\n"
     "@@ -1,3 +1,4 @@\n"
     " def hello():\n"
-    "-\x1b[31m    print(\"old\")\x1b[0m\n"
-    "+\x1b[32m    print(\"new\")\x1b[0m\n"
-    "+\x1b[32m    print(\"extra\")\x1b[0m\n"
+    '-\x1b[31m    print("old")\x1b[0m\n'
+    '+\x1b[32m    print("new")\x1b[0m\n'
+    '+\x1b[32m    print("extra")\x1b[0m\n'
     " def world():\n"
     "     pass"
 )
@@ -237,12 +231,15 @@ new mode 100755"""
     def test_git_status_output_compressed(self):
         """git status output compressed when large."""
         # Many untracked/modified files
-        status = "\n".join([
-            " M modified.py",
-            "?? untracked.py",
-            "A  added.py",
-            "D  deleted.py",
-        ] * 10)
+        status = "\n".join(
+            [
+                " M modified.py",
+                "?? untracked.py",
+                "A  added.py",
+                "D  deleted.py",
+            ]
+            * 10
+        )
         output = compress_git_diff(status, command="git status", threshold=20, keep=5)
         assert " M modified.py" in output
         assert "?? untracked.py" in output
@@ -412,7 +409,7 @@ class TestGitDiffFixtures:
         output = compress_git_diff(ANSI_COLORED_DIFF)
         assert "\x1b[31m" in output  # Red color preserved
         assert "\x1b[32m" in output  # Green color preserved
-        assert "\x1b[0m" in output   # Reset preserved
+        assert "\x1b[0m" in output  # Reset preserved
         # The +/- lines have ANSI codes, so check for those
         assert '-\x1b[31m    print("old")\x1b[0m' in output
         assert '+\x1b[32m    print("new")\x1b[0m' in output
@@ -468,15 +465,17 @@ class TestGitDiffRule:
     def test_compress_delegates_to_function(self):
         """Rule's compress calls the compress_git_diff function."""
         rule = GitDiffRule()
-        diff = "\n".join([
-            f"""diff --git a/file{i}.txt b/file{i}.txt
+        diff = "\n".join(
+            [
+                f"""diff --git a/file{i}.txt b/file{i}.txt
 --- a/file{i}.txt
 +++ b/file{i}.txt
 @@ -1 +1 @@
 -old
 +new"""
-            for i in range(1, 16)
-        ])
+                for i in range(1, 16)
+            ]
+        )
         result = rule.compress("git diff", diff)
         assert "omitted" in result.lower()
         assert "file1.txt" in result

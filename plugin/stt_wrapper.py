@@ -10,7 +10,9 @@ Usage:
     # {
     #   "hooks": {
     #     "PreToolUse": [
-    #       {"matcher": "Bash", "hooks": [{"type": "command", "command": "python -m plugin.stt_wrapper"}]}
+    #       {"matcher": "Bash",
+    #        "hooks": [{"type": "command",
+    #                  "command": "python -m plugin.stt_wrapper"}]}
     #     ]
     #   }
     # }
@@ -68,12 +70,7 @@ def main() -> int:
     try:
         # Run the command and capture output
         result = subprocess.run(
-            command,
-            shell=True,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace"
+            command, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace"
         )
 
         # Compress stdout using STT
@@ -83,7 +80,7 @@ def main() -> int:
         output_data = {
             "stdout": compressed_stdout,
             "stderr": result.stderr,
-            "exit_code": result.returncode
+            "exit_code": result.returncode,
         }
         print(json.dumps(output_data))
 
@@ -98,7 +95,14 @@ if __name__ == "__main__":
     # Allow manual testing: python -m plugin.stt_wrapper "command" "arg1" "arg2" ...
     if len(sys.argv) > 1:
         cmd = " ".join(sys.argv[1:])
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        result = subprocess.run(
+            cmd,
+            shell=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         compressed = compress(cmd, result.stdout)
         print(compressed)
         if result.stderr:

@@ -48,15 +48,17 @@ LOCK_FILE_PATTERNS = [
 ]
 
 # Formats that are NOT standard diff format - pass through unchanged
-UNRECOGNIZED_DIFF_FORMATS = frozenset({
-    "--stat",
-    "--name-only",
-    "--name-status",
-    "--shortstat",
-    "--numstat",
-    "--dirstat",
-    "--summary",
-})
+UNRECOGNIZED_DIFF_FORMATS = frozenset(
+    {
+        "--stat",
+        "--name-only",
+        "--name-status",
+        "--shortstat",
+        "--numstat",
+        "--dirstat",
+        "--summary",
+    }
+)
 
 # Max omitted files to list in summary before truncating
 MAX_OMITTED_FILES_TO_LIST = 10

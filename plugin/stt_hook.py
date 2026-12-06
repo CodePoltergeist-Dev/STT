@@ -10,7 +10,9 @@ Usage:
     # {
     #   "hooks": {
     #     "PostToolUse": [
-    #       {"matcher": "Bash", "hooks": [{"type": "command", "command": "python -m plugin.stt_hook"}]}
+    #       {"matcher": "Bash",
+    #        "hooks": [{"type": "command",
+    #                  "command": "python -m plugin.stt_hook"}]}
     #     ]
     #   }
     # }
@@ -68,9 +70,7 @@ def main() -> int:
         # If compression actually changed something, output the replacement
         if compressed != tool_output:
             # Output the updated tool output for Claude Code
-            output_data = {
-                "updatedToolOutput": compressed
-            }
+            output_data = {"updatedToolOutput": compressed}
             print(json.dumps(output_data))
     except Exception:
         # Fail-safe: any error means we pass through original output

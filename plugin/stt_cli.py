@@ -23,35 +23,27 @@ Examples:
     python -m plugin.stt_cli "pytest -v"
     echo 'test output' | python -m plugin.stt_cli "pytest"
     python -m plugin.stt_cli "git diff" < large_diff.txt
-        """
+        """,
     )
     parser.add_argument(
-        "command",
-        nargs="?",
-        help="The command that produced the output (e.g., 'pytest -v')"
+        "command", nargs="?", help="The command that produced the output (e.g., 'pytest -v')"
     )
     parser.add_argument(
-        "--stdin",
-        action="store_true",
-        help="Read output from stdin instead of running command"
+        "--stdin", action="store_true", help="Read output from stdin instead of running command"
     )
     parser.add_argument(
         "--threshold",
         type=int,
         default=20,
-        help="Minimum lines before compression kicks in (default: 20)"
+        help="Minimum lines before compression kicks in (default: 20)",
     )
     parser.add_argument(
         "--keep",
         type=int,
         default=5,
-        help="Lines to keep at start/end of passing sequences (default: 5)"
+        help="Lines to keep at start/end of passing sequences (default: 5)",
     )
-    parser.add_argument(
-        "-v", "--verbose",
-        action="store_true",
-        help="Verbose output"
-    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
 
     args = parser.parse_args()
 
@@ -64,6 +56,7 @@ Examples:
     else:
         # Run the command
         import subprocess
+
         try:
             result = subprocess.run(
                 args.command,
@@ -71,7 +64,7 @@ Examples:
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
-                errors="replace"
+                errors="replace",
             )
             output = result.stdout
             if result.stderr:
